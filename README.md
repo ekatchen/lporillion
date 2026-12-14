@@ -31,6 +31,6 @@ Players can rate each prompt, flag an answer they think should count, and sugges
 - `game.js`: game logic, scoring, party mode and database calls
 - `prompts.js`: the prompt pack (model-part prompts and Which-model scenarios)
 
-Prompts were written from LPO course materials as a study aid. They aren't an official answer key.
+Prompts use the wording from the LPO class slides, with extra weight on the Star Alignment Model. They're a study aid, not an official answer key.
 
 Built by Estela Katchen.

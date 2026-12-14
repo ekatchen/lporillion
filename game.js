@@ -59,7 +59,7 @@ function detectModel(raw){
   const n=norm(raw);const head=raw.includes(':')?norm(raw.split(':')[0]):n;
   let best=null,bs=0;
   for(const m of MKEYS)for(const w of MODEL_WORDS[m]){const nw=norm(w);let v=0;
-    if(head===nw)v=1;else if((' '+head+' ').includes(' '+nw+' '))v=nw.length<=4&&head!==n?0.9:0.92;else if(head.split(' ').length<=3&&nw.length>4&&sim(head,nw)>=0.78)v=0.85;
+    if(head===nw||(m==='TEM'&&raw.includes(':')&&(head==='team'||head==='teams')))v=1;else if((' '+head+' ').includes(' '+nw+' '))v=nw.length<=4&&head!==n?0.9:0.92;else if(head.split(' ').length<=3&&nw.length>4&&sim(head,nw)>=0.78)v=0.85;
     if(m==='PERF'&&nw==='performance'&&!/^performance\b/.test(head)&&!raw.includes(':'))v=0; // "performance data" isn't the model
     if(v>bs){bs=v;best=m}}
   return bs>=0.85?best:null;
@@ -85,7 +85,7 @@ function scoreWhich(p,raw){
 // ---------- shared data ----------
 async function stats(pid){
   if(!sb)return null;
-  try{const {data,error}=await sb.from('picks').select('answer').eq('prompt',pid).limit(5000);if(error)return null;const c={};data.forEach(r=>c[r.answer]=(c[r.answer]||0)+1);return {c,t:data.length}}catch(e){return null}
+  try{const {data,error}=await sb.from('picks').select('answer').eq('prompt',pid).eq('mode','dive').limit(5000);if(error)return null;const c={};data.forEach(r=>c[r.answer]=(c[r.answer]||0)+1);return {c,t:data.length}}catch(e){return null}
 }
 const savePick=(pid,answer,mode)=>{if(sb&&answer!==null&&answer!==undefined)sb.from('picks').insert({prompt:pid,answer,mode}).then(()=>{},()=>{})};
 function blend(baseTier,count,total){
@@ -97,7 +97,8 @@ function blend(baseTier,count,total){
 // ---------- topics ----------
 let filter=new Set(store.get('filter',[]));
 const chipKeys=['ALL','MIX','TEM','STAR','PERF','LDM','FB','CON'];
-const inPool=p=>filter.size===0||filter.has(p.m);
+const bestFit=p=>p.fit?Object.keys(p.fit).find(m=>p.fit[m]===2):null;
+const inPool=p=>filter.size===0||filter.has(p.m)||(p.k==='which'&&filter.has(bestFit(p)));
 function drawChips(){
   $('chips').innerHTML=chipKeys.map(k=>`<button class="chip" data-k="${k}" aria-pressed="${k==='ALL'?filter.size===0:filter.has(k)}">${k==='ALL'?'Everything':esc(MODELS[k])}</button>`).join('');
 }
@@ -111,8 +112,15 @@ function pick(n,kinds){
   const seen=store.get('seen',{});
   const byM={};src.forEach(p=>(byM[p.m]=byM[p.m]||[]).push(p));
   const ms=Object.keys(byM).sort(()=>Math.random()-.5),out=[];
-  // "Which model?" is the most important type: give it at least 3 of 7 when it's in the mix
-  if(byM.MIX&&n>=7&&ms.length>1){const w=byM.MIX.sort((a,b)=>(seen[a.id]||0)-(seen[b.id]||0)||Math.random()-.5);out.push(...w.slice(0,3))}
+  const fresh=(a,b)=>(seen[a.id]||0)-(seen[b.id]||0)||Math.random()-.5;
+  // "Which model?" matters most: at least 3 of 7, and at least 2 of those with Star as the best fit
+  if(byM.MIX&&n>=7&&ms.length>1){
+    const star=byM.MIX.filter(p=>bestFit(p)==='STAR').sort(fresh),other=byM.MIX.filter(p=>bestFit(p)!=='STAR').sort(fresh);
+    out.push(...star.slice(0,2),...other.slice(0,1));
+    if(out.length<3)out.push(...star.slice(2,5-out.length));
+  }
+  // Star is the most important model: make sure a Star part prompt is in every dive too
+  if(byM.STAR&&n>=7&&!out.some(p=>p.m==='STAR'))out.push(byM.STAR.slice().sort(fresh)[0]);
   let i=0,guard=0;
   while(out.length<n&&out.length<src.length&&guard++<500){
     const m=ms[i++%ms.length];const left=byM[m].filter(p=>!out.includes(p));if(!left.length)continue;
@@ -206,7 +214,7 @@ function reveal(p,r,st){
     $('aHead').textContent='Every answer, least rare to rarest';
     const rows=p.a.map((a,i)=>({a,i,pct:st&&st.t?Math.round(100*(st.c[i]||0)/st.t):null,pts:st&&st.t?blend(a[2],st.c[i]||0,st.t):BASE[a[2]]}));
     rows.sort((x,y)=>x.pts-y.pts||(y.pct||0)-(x.pct||0));
-    $('aList').innerHTML=rows.map(({a,i,pct,pts})=>{const t=TIERS[tierFor(pts)];return `<div class="arow${i===r.k?' me':''}"><b>${esc(a[0])}</b><span class="pill" style="background:${t.c};color:#031620">${esc(t.n)}</span>${bar(pct)}</div>`}).join('');
+    $('aList').innerHTML=rows.map(({a,i,pct,pts})=>{const t=TIERS[tierFor(pts)];return `<div class="arow${i===r.k?' me':''}"><b>${esc(a[0])}</b><span class="pill" style="background:${t.c};color:#031620">${esc(t.n)}</span>${a[3]?`<p>${esc(a[3])}</p>`:''}${bar(pct)}</div>`}).join('');
   }
   const missed=(p.k==='which'?!(r.which&&r.which.ok&&r.pts>0):r.k===null)&&r.txt;
   $('flagBtn').classList.toggle('hide',!missed);$('fbMsg').textContent='';['rateUp','rateDown','flagBtn'].forEach(b=>$(b).disabled=false);
@@ -257,7 +265,7 @@ function rAdd(p,i){
   $('rapidScore').textContent=rap.total;setDepth(Math.max(0,rap.total)*10);
 }
 function rMiss(p,txt){
-  const c=rap.cur;c.miss++;const pen=Math.min(5*c.miss,15);c.pts-=pen;rap.total-=pen;c.wrong.push(txt);
+  const c=rap.cur;if(c.wrong.some(w=>norm(w)===norm(txt))){$('rMsg').textContent='Already tried that.';return}c.miss++;const pen=Math.min(5*c.miss,15);c.pts-=pen;rap.total-=pen;c.wrong.push(txt);
   $('rGot').insertAdjacentHTML('beforeend',`<span class="pill bad">${esc(txt)} −${pen}</span>`);$('rMsg').textContent='Not on the list.';$('rapidScore').textContent=rap.total;
 }
 $('rForm').addEventListener('submit',e=>{
@@ -282,7 +290,7 @@ function rEnd(){
   $('vTier').textContent=`${c.got.size} of ${p.a.length} answers`;
   $('vLine').textContent=c.bonus?'Full coverage +25':'';
   $('aHead').textContent='Every answer';
-  $('aList').innerHTML=p.a.map((a,i)=>({a,i})).sort((x,y)=>x.a[2]-y.a[2]).map(({a,i})=>`<div class="arow${c.got.has(i)?' hit':''}"><b>${esc(a[0])}</b><span class="pill">${c.got.has(i)?'Got it':rapidPts(a[2])+' pts'}</span></div>`).join('');
+  $('aList').innerHTML=p.a.map((a,i)=>({a,i})).sort((x,y)=>x.a[2]-y.a[2]).map(({a,i})=>`<div class="arow${c.got.has(i)?' hit':''}"><b>${esc(a[0])}</b><span class="pill">${c.got.has(i)?'Got it':rapidPts(a[2])+' pts'}</span>${a[3]?`<p>${esc(a[3])}</p>`:''}</div>`).join('');
   $('flagBtn').classList.toggle('hide',!c.wrong.length);$('fbMsg').textContent='';['rateUp','rateDown','flagBtn'].forEach(b=>$(b).disabled=false);
   $('nextBtn').classList.remove('hide');$('nextBtn').textContent=rap.i>=rap.ps.length-1?'See my score':'Next prompt';
   dive.rapidNext=true;
@@ -314,8 +322,9 @@ let lbMode='dive';
 async function loadLb(){
   $('lbDive').setAttribute('aria-pressed',lbMode==='dive');$('lbRapid').setAttribute('aria-pressed',lbMode==='rapid');
   if(!sb){$('lbNote').textContent='The leaderboard couldn’t connect. Solo play still works.';return}
-  const {data,error}=await sb.from('scores').select('name,score,created_at').eq('mode',lbMode).order('score',{ascending:false}).limit(12);
+  let {data,error}=await sb.from('scores').select('name,score,created_at').eq('mode',lbMode).order('score',{ascending:false}).limit(300);
   if(error){$('lbNote').textContent='Couldn’t load scores right now.';return}
+  const seenN=new Set();data=data.filter(r=>{const k=String(r.name).trim().toLowerCase();if(seenN.has(k))return false;seenN.add(k);return true}).slice(0,12);
   $('lbNote').textContent=data.length?'':'No scores yet.';
   $('lb').innerHTML=data.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.name)}</td><td>${lbMode==='dive'?(Number(r.score)*10).toLocaleString()+' m':Number(r.score)+' pts'}</td><td class="muted small">${new Date(r.created_at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</td></tr>`).join('');
 }
