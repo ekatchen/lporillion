@@ -100,8 +100,6 @@ const chipKeys=['ALL','MIX','TEM','STAR','PERF','LDM','FB','CON'];
 const inPool=p=>filter.size===0||filter.has(p.m);
 function drawChips(){
   $('chips').innerHTML=chipKeys.map(k=>`<button class="chip" data-k="${k}" aria-pressed="${k==='ALL'?filter.size===0:filter.has(k)}">${k==='ALL'?'Everything':esc(MODELS[k])}</button>`).join('');
-  const n=P.filter(inPool).length,w=P.filter(p=>inPool(p)&&p.k==='which').length;
-  $('poolInfo').textContent=`${n} prompts in this mix, ${w} of them “Which model?”. Rapid fire uses the model-part prompts.`;
 }
 $('chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const k=b.dataset.k;if(k==='ALL')filter.clear();else filter.has(k)?filter.delete(k):filter.add(k);store.set('filter',[...filter]);drawChips()});
 drawChips();
@@ -136,8 +134,9 @@ function ask(){
   const p=curP();show('play');
   $('qModel').textContent=MODELS[p.m];
   $('qNum').textContent=dive.party?`Prompt ${dive.party.i+1} of ${dive.party.ids.length} · room ${dive.party.code}`:`Prompt ${dive.i+1} of ${dive.ps.length}`;
-  $('qText').textContent=p.k==='which'?'Which model? '+p.q:p.q;
-  $('ans').placeholder=p.k==='which'?'Model: element, e.g. Star: rewards':'Your rarest valid answer';
+  $('qText').textContent=p.k==='which'?'Which model fits? '+p.q:p.q;
+  $('qFmt').textContent='Answer: '+(p.f||'');
+  $('ans').placeholder='';
   $('ans').value='';$('ans').disabled=false;$('diveBtn').disabled=false;$('dym').classList.add('hide');$('playNote').textContent='';pending=null;
   $('ans').focus();
   const dur=durOf(p)*1000,end=dive.party?dive.party.ends:Date.now()+dur;
@@ -186,27 +185,28 @@ function verdict(p,r){
   $('vPts').textContent=pts?'+'+pts:'0';$('vPts').style.color=pts?t.c:'#a7cbd3';
   if(p.k==='which'){
     const w=r.which||{};
-    $('vTier').textContent=!r.txt?'Out of time':!w.ok?'Not a model we know':w.wrongModel?'Not the best fit':t.n;
-    $('vLine').textContent=!r.txt?'No answer this time.':!w.ok?`Try “Model: element”, like “Star: rewards”.`:w.wrongModel?`${MODELS[w.model]} doesn’t fit this situation well.`:`${MODELS[w.model]}${w.fit===2?' is the best fit':' works as a second lens'}${w.elLabel?', and “'+w.elLabel+'” '+(w.el!=null&&p.a[w.el][3]?'is the sharpest element.':'adds to it.'):'. Add an element for more points.'}`;
+    $('vTier').textContent=!r.txt?'Out of time':!w.ok?'No model found':w.wrongModel?'Not the best fit':t.n;
+    $('vLine').textContent=w.ok&&w.model?MODELS[w.model]+(w.elLabel?': '+w.elLabel:''):(r.txt?'Try “Star: Rewards”':'');
     return;
   }
-  if(r.k===null){$('vTier').textContent=r.txt?'Not on the list':'Out of time';$('vLine').textContent=r.txt?`“${r.txt}” didn’t match an answer here.`:'No answer this time.';return}
-  $('vTier').textContent=t.n;$('vLine').textContent=`“${r.txt}” counts as ${p.a[r.k][0]}.`;
+  if(r.k===null){$('vTier').textContent=r.txt?'Not on the list':'Out of time';$('vLine').textContent='';return}
+  $('vTier').textContent=t.n;$('vLine').textContent=p.a[r.k][0];
 }
 function reveal(p,r,st){
   show('reveal');verdict(p,r);
   $('pOthersBox').classList.toggle('hide',!dive.party);
+  const bar=pct=>pct!==null?`<div class="bar"><span style="width:${pct}%"></span></div>`:'';
   if(p.k==='which'){
     const mc=st?st.c:{},mt=st?st.t:0;
     $('aHead').textContent='Best answers';
-    $('popNote').textContent=mt?`Bars show which model ${mt} player${mt>1?'s':''} picked.`:'Nobody else has answered this yet.';
-    const fitRows=Object.entries(p.fit).sort((a,b)=>b[1]-a[1]).map(([m,f])=>{const pct=mt?Math.round(100*(mc[MKEYS.indexOf(m)]||0)/mt):null;return `<div class="arow${r.which&&r.which.model===m?' me':''}"><b>${esc(MODELS[m])}</b><span class="pill">${f===2?'best fit · 60':'second lens · 30'}</span>${pct!==null?`<div class="bar"><span style="width:${pct}%"></span></div>`:''}</div>`}).join('');
-    const elRows=p.a.map((a,i)=>`<div class="arow${i===r.k?' hit':''}"><b>${esc(MODELS[a[2]])}: ${esc(a[0])}</b><span class="pill">+${a[3]?40:25}</span><p>${esc(a[4])}</p></div>`).join('');
+    const fitRows=Object.entries(p.fit).sort((a,b)=>b[1]-a[1]).map(([m,f])=>{const pct=mt?Math.round(100*(mc[MKEYS.indexOf(m)]||0)/mt):null;return `<div class="arow${r.which&&r.which.model===m?' me':''}"><b>${esc(MODELS[m])}</b><span class="pill">${f===2?'Best fit · 60':'Also works · 30'}</span>${bar(pct)}</div>`}).join('');
+    const elRows=p.a.map((a,i)=>({a,i})).sort((x,y)=>(p.fit[y.a[2]]||0)-(p.fit[x.a[2]]||0)||y.a[3]-x.a[3]).map(({a,i})=>`<div class="arow${i===r.k?' hit':''}"><b>${esc(MODELS[a[2]])}: ${esc(a[0])}</b><span class="pill">+${a[3]?40:25}</span></div>`).join('');
     $('aList').innerHTML=fitRows+elRows;
   }else{
-    $('aHead').textContent='Every valid answer';
-    $('popNote').textContent=st&&st.t?`Bars show how often ${st.t} answer${st.t>1?'s':''} picked each one.`:'Nobody else has answered this yet.';
-    $('aList').innerHTML=p.a.map((a,i)=>{const t=TIERS[tierFor(BASE[a[2]])];const pct=st&&st.t?Math.round(100*(st.c[i]||0)/st.t):null;return `<div class="arow${i===r.k?' me':''}"><b>${esc(a[0])}</b><span class="pill" style="background:${t.c};color:#031620">${esc(t.n)}</span><p>${esc(a[3])}</p>${pct!==null?`<div class="bar"><span style="width:${pct}%"></span></div>`:''}</div>`}).join('');
+    $('aHead').textContent='Every answer, least rare to rarest';
+    const rows=p.a.map((a,i)=>({a,i,pct:st&&st.t?Math.round(100*(st.c[i]||0)/st.t):null,pts:st&&st.t?blend(a[2],st.c[i]||0,st.t):BASE[a[2]]}));
+    rows.sort((x,y)=>x.pts-y.pts||(y.pct||0)-(x.pct||0));
+    $('aList').innerHTML=rows.map(({a,i,pct,pts})=>{const t=TIERS[tierFor(pts)];return `<div class="arow${i===r.k?' me':''}"><b>${esc(a[0])}</b><span class="pill" style="background:${t.c};color:#031620">${esc(t.n)}</span>${bar(pct)}</div>`}).join('');
   }
   const missed=(p.k==='which'?!(r.which&&r.which.ok&&r.pts>0):r.k===null)&&r.txt;
   $('flagBtn').classList.toggle('hide',!missed);$('fbMsg').textContent='';['rateUp','rateDown','flagBtn'].forEach(b=>$(b).disabled=false);
@@ -215,8 +215,8 @@ function reveal(p,r,st){
   $('nextBtn').focus({preventScroll:true});
 }
 $('rateUp').addEventListener('click',()=>rate(true));$('rateDown').addEventListener('click',()=>rate(false));
-function rate(up){const p=lastPrompt();if(!p)return;$('rateUp').disabled=$('rateDown').disabled=true;$('fbMsg').textContent='Thanks, noted.';if(sb)sb.from('ratings').insert({prompt:p.id,up}).then(()=>{},()=>{})}
-$('flagBtn').addEventListener('click',()=>{const p=lastPrompt(),r=lastRes();if(!p||!r)return;$('flagBtn').disabled=true;$('fbMsg').textContent='Flagged. It may be added to the list.';if(sb)sb.from('flags').insert({prompt:p.id,answer:String(r.txt).slice(0,120)}).then(()=>{},()=>{})});
+function rate(up){const p=lastPrompt();if(!p)return;$('rateUp').disabled=$('rateDown').disabled=true;$('fbMsg').textContent='Thanks!';if(sb)sb.from('ratings').insert({prompt:p.id,up}).then(()=>{},()=>{})}
+$('flagBtn').addEventListener('click',()=>{const p=lastPrompt(),r=lastRes();if(!p||!r)return;$('flagBtn').disabled=true;$('fbMsg').textContent='Flagged';if(sb)sb.from('flags').insert({prompt:p.id,answer:String(r.txt).slice(0,120)}).then(()=>{},()=>{})});
 const lastPrompt=()=>dive?curP():null;
 const lastRes=()=>dive?(dive.party?dive.party.mine:dive.res[dive.res.length-1]):null;
 $('nextBtn').addEventListener('click',()=>{if(dive.party)return partyNext();if(dive.i>=dive.ps.length-1)return finish();dive.i++;ask()});
@@ -224,7 +224,7 @@ async function finish(){
   show('summary');
   const tot=dive.res.reduce((s,r)=>s+r.pts,0),best=Math.max(0,...dive.res.map(r=>r.pts));
   $('sumLead').textContent='You reached';$('sumDepth').textContent=(tot*10).toLocaleString()+' m';
-  $('sumLine').textContent=`${tot} points. Best answer: ${TIERS[tierFor(best)].n}.`;
+  $('sumLine').textContent=`${tot} points`;
   $('sumRows').innerHTML=dive.res.map(r=>{const p=P.find(x=>x.id===r.id);const got=p.k==='which'?(r.which&&r.which.model?MODELS[r.which.model]+(r.which.elLabel?': '+r.which.elLabel:''):''):(r.k!==null?p.a[r.k][0]:'');return `<div class="arow"><b>${esc(p.q)}</b><span class="pill">${r.pts} pts</span><p>${r.txt?`“${esc(r.txt)}”${got?' → '+esc(got):' · no match'}`:'No answer'}</p></div>`}).join('');
   dive.mode='dive';$('againBtn').classList.remove('hide');
   if(sb&&tot>0)sb.from('scores').insert({name:nick(),score:tot,mode:'dive'}).then(()=>loadLb(),()=>{});
@@ -242,10 +242,10 @@ function startRapid(){store.set('nick',$('nick').value.trim());rap={ps:pick(3,['
 function rAsk(){
   const p=rap.ps[rap.i];show('rapid');
   rap.cur={got:new Set(),miss:0,pts:0,bonus:false,near:null,wrong:[]};
-  $('rModel').textContent=MODELS[p.m];$('rNum').textContent=`Prompt ${rap.i+1} of ${rap.ps.length}`;$('rText').textContent=p.q;
+  $('rModel').textContent=MODELS[p.m];$('rNum').textContent=`Prompt ${rap.i+1} of ${rap.ps.length}`;$('rText').textContent=p.q;$('rFmt').textContent='Answer: '+(p.f||'');
   $('rAns').value='';$('rAns').disabled=false;$('rGot').innerHTML='';$('rMsg').textContent='';$('rDym').classList.add('hide');$('rapidScore').textContent=rap.total;$('rAns').focus();
   const end=Date.now()+60000;clearInterval(rTick);
-  rTick=setInterval(()=>{const left=Math.max(0,end-Date.now());$('rClock').textContent=Math.ceil(left/1000)+' seconds left';if(left<=0){clearInterval(rTick);rEnd()}},200);
+  rTick=setInterval(()=>{const left=Math.max(0,end-Date.now());$('rClock').textContent=Math.ceil(left/1000)+'s';if(left<=0){clearInterval(rTick);rEnd()}},200);
 }
 function rAdd(p,i){
   const c=rap.cur;if(c.got.has(i)){$('rMsg').textContent='Already got that one.';return}
@@ -270,6 +270,7 @@ $('rForm').addEventListener('submit',e=>{
 });
 $('rDymYes').addEventListener('click',()=>{const p=rap.ps[rap.i],n=rap.cur.near;$('rDym').classList.add('hide');if(n)rAdd(p,n.i);rap.cur.near=null;$('rAns').focus()});
 $('rDymNo').addEventListener('click',()=>{const p=rap.ps[rap.i],n=rap.cur.near;$('rDym').classList.add('hide');if(n)rMiss(p,n.txt);rap.cur.near=null;$('rAns').focus()});
+$('rSkip').addEventListener('click',()=>{if(rap&&!$('rAns').disabled){clearInterval(rTick);rEnd()}});
 function rEnd(){
   const p=rap.ps[rap.i],c=rap.cur;$('rAns').disabled=true;markSeen(p.id);
   c.got.forEach(i=>savePick(p.id,i,'rapid'));
@@ -279,16 +280,16 @@ function rEnd(){
   $('pOthersBox').classList.add('hide');
   $('vPts').textContent=(c.pts>=0?'+':'')+c.pts;$('vPts').style.color=c.pts>0?'#7fe8d6':'#ff6f86';
   $('vTier').textContent=`${c.got.size} of ${p.a.length} answers`;
-  $('vLine').textContent=c.bonus?'Full coverage bonus included.':c.wrong.length?`${c.wrong.length} miss${c.wrong.length>1?'es':''} cost you points.`:'';
-  $('aHead').textContent='Every valid answer';$('popNote').textContent='Core answers are worth 20, the rest 10 to 15.';
-  $('aList').innerHTML=p.a.map((a,i)=>`<div class="arow${c.got.has(i)?' hit':''}"><b>${esc(a[0])}</b><span class="pill">${c.got.has(i)?'got it':rapidPts(a[2])+' pts'}</span><p>${esc(a[3])}</p></div>`).join('');
+  $('vLine').textContent=c.bonus?'Full coverage +25':'';
+  $('aHead').textContent='Every answer';
+  $('aList').innerHTML=p.a.map((a,i)=>({a,i})).sort((x,y)=>x.a[2]-y.a[2]).map(({a,i})=>`<div class="arow${c.got.has(i)?' hit':''}"><b>${esc(a[0])}</b><span class="pill">${c.got.has(i)?'Got it':rapidPts(a[2])+' pts'}</span></div>`).join('');
   $('flagBtn').classList.toggle('hide',!c.wrong.length);$('fbMsg').textContent='';['rateUp','rateDown','flagBtn'].forEach(b=>$(b).disabled=false);
   $('nextBtn').classList.remove('hide');$('nextBtn').textContent=rap.i>=rap.ps.length-1?'See my score':'Next prompt';
   dive.rapidNext=true;
 }
 // rapid fire reuses the reveal screen; route its buttons
 $('nextBtn').addEventListener('click',e=>{if(dive&&dive.rapidNext){e.stopImmediatePropagation();dive.rapidNext=false;if(rap.i>=rap.ps.length-1)return rFinish();rap.i++;rAsk()}},true);
-$('flagBtn').addEventListener('click',e=>{if(dive&&dive.mode==='rapid'&&rap){e.stopImmediatePropagation();const p=rap.ps[rap.i];$('flagBtn').disabled=true;$('fbMsg').textContent='Flagged your misses for review.';if(sb)rap.cur.wrong.forEach(w=>sb.from('flags').insert({prompt:p.id,answer:String(w).slice(0,120)}).then(()=>{},()=>{}))}},true);
+$('flagBtn').addEventListener('click',e=>{if(dive&&dive.mode==='rapid'&&rap){e.stopImmediatePropagation();const p=rap.ps[rap.i];$('flagBtn').disabled=true;$('fbMsg').textContent='Flagged';if(sb)rap.cur.wrong.forEach(w=>sb.from('flags').insert({prompt:p.id,answer:String(w).slice(0,120)}).then(()=>{},()=>{}))}},true);
 function rFinish(){
   show('summary');dive.mode='rapid';
   $('sumLead').textContent='Rapid fire score';$('sumDepth').textContent=rap.total+' pts';
@@ -305,7 +306,7 @@ $('sugSend').addEventListener('click',async()=>{
   if(!sb){$('sugMsg').textContent='Couldn’t reach the server.';return}
   $('sugSend').disabled=true;
   const {error}=await sb.from('suggestions').insert({name:nick(),body:body.slice(0,500)});
-  $('sugSend').disabled=false;$('sugMsg').textContent=error?'Couldn’t send that. Try again.':'Sent. Thank you!';if(!error)$('sugText').value='';
+  $('sugSend').disabled=false;$('sugMsg').textContent=error?'Couldn’t send. Try again.':'Sent!';if(!error)$('sugText').value='';
 });
 
 // ---------- leaderboard ----------
@@ -315,7 +316,7 @@ async function loadLb(){
   if(!sb){$('lbNote').textContent='The leaderboard couldn’t connect. Solo play still works.';return}
   const {data,error}=await sb.from('scores').select('name,score,created_at').eq('mode',lbMode).order('score',{ascending:false}).limit(12);
   if(error){$('lbNote').textContent='Couldn’t load scores right now.';return}
-  $('lbNote').textContent=data.length?(lbMode==='dive'?'Depth = points × 10.':'Rapid fire points, misses included.'):'No scores yet. Be the first.';
+  $('lbNote').textContent=data.length?'':'No scores yet.';
   $('lb').innerHTML=data.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.name)}</td><td>${lbMode==='dive'?(Number(r.score)*10).toLocaleString()+' m':Number(r.score)+' pts'}</td><td class="muted small">${new Date(r.created_at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</td></tr>`).join('');
 }
 $('lbDive').addEventListener('click',()=>{lbMode='dive';loadLb()});$('lbRapid').addEventListener('click',()=>{lbMode='rapid';loadLb()});
