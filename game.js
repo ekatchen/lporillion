@@ -130,7 +130,7 @@ function pick(n,kinds){
 }
 const markSeen=id=>{const s=store.get('seen',{});s[id]=(s[id]||0)+1;store.set('seen',s)};
 
-function show(id){['home','play','rapid','reveal','summary','party','feedback'].forEach(s=>$(s).classList.toggle('hide',s!==id));window.scrollTo({top:0,behavior:'smooth'})}
+function show(id){['home','play','rapid','reveal','summary','party','feedback','star','starKpi','starRev'].forEach(s=>$(s).classList.toggle('hide',s!==id));window.scrollTo({top:0,behavior:'smooth'})}
 
 // ---------- rarity dive ----------
 let dive=null,tick=null,pending=null;
@@ -308,6 +308,58 @@ function rFinish(){
 }
 $('goRapid').addEventListener('click',startRapid);
 
+// ---------- full Star analysis ----------
+const SCASES=window.LPO_STAR_CASES||[],SPOINTS=window.LPO_STAR_POINTS||[],STERMS=window.LPO_STAR_TERMS||{};
+let sa=null,sTick=null;
+const mentions=(text,aliases)=>{const inp=norm(text);if(!inp)return null;for(const al of String(aliases).split('|').map(norm)){if(al&&aliasScore(inp,al)>=0.9)return al}return null};
+function startStar(){
+  store.set('nick',$('nick').value.trim());
+  const seen=store.get('seen',{});const c=SCASES.slice().sort((a,b)=>(seen[a.id]||0)-(seen[b.id]||0)||Math.random()-.5)[0];
+  sa={c,t:{},kpi:''};markSeen(c.id);setDepth(0);show('star');
+  $('sTitle').textContent=c.title;$('sText').textContent=c.q;
+  $('sGrid').innerHTML=SPOINTS.map(([k,l])=>`<div><label for="sp_${k}">${esc(l)}</label><textarea id="sp_${k}" maxlength="300"></textarea></div>`).join('');
+  $('sp_strategy').focus();
+  const end=Date.now()+180000;clearInterval(sTick);
+  sTick=setInterval(()=>{const left=Math.max(0,end-Date.now()),s=Math.ceil(left/1000);$('sClock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('sClock').style.color=left<30000?'#ff6f86':'';if(left<=0){clearInterval(sTick);starKpi()}},250);
+}
+function starKpi(){
+  clearInterval(sTick);SPOINTS.forEach(([k])=>sa.t[k]=$('sp_'+k).value.trim());
+  show('starKpi');$('kAns').value='';$('kAns').focus();
+  const end=Date.now()+30000;
+  sTick=setInterval(()=>{const left=Math.max(0,end-Date.now());$('kClock').textContent=Math.ceil(left/1000);if(left<=0){clearInterval(sTick);starScore()}},200);
+}
+function starScore(){
+  clearInterval(sTick);sa.kpi=$('kAns').value.trim();
+  const c=sa.c;let total=0;const rows=[];
+  SPOINTS.forEach(([k,l])=>{
+    const txt=sa.t[k]||'',words=norm(txt).split(' ').filter(Boolean).length;
+    const cov=words>=3?5:0,term=mentions(txt,STERMS[k])?10:0,spot=mentions(txt,c.pts[k][1])?15:0;
+    total+=cov+term+spot;rows.push({l,txt,cov,term,spot,key:c.pts[k][0]});
+  });
+  const all=Object.values(sa.t).join(' ');
+  const align=mentions(all,'align|alignment|aligned|misaligned|misalignment|out of line|clash|clashes')?10:0;total+=align;
+  let kpts=0,kLabel='';
+  if(sa.kpi){for(const k of c.kpi){if(mentions(sa.kpi,k[0]+'|'+k[1])){kpts=k[2]?20:10;kLabel=k[0];break}}
+    if(!kpts&&mentions(sa.kpi,'survey|rate|percent|number of|score|turnover|retention|satisfaction|time|count'))kpts=5}
+  total+=kpts;
+  show('starRev');
+  $('srPts').textContent=total+' pts';$('srPts').style.color='#7fe8d6';
+  $('srTier').textContent=`${rows.filter(r=>r.spot).length} of 6 issues spotted`;
+  const pill=(on,txt)=>`<span class="pill${on?'':' off'}">${txt}</span>`;
+  $('srRows').innerHTML=rows.map(r=>`<div class="srow"><b>${esc(r.l)}</b><div class="pts">${pill(r.cov,'Covered +5')}${pill(r.term,'Slide term +10')}${pill(r.spot,'Spotted the issue +15')}</div>${r.txt?`<div class="you">“${esc(r.txt)}”</div>`:''}<div class="key">${esc(r.key)}</div></div>`).join('')
+    +`<div class="srow"><b>Alignment</b><div class="pts">${pill(align,'Named the misalignment +10')}</div></div>`
+    +`<div class="srow"><b>KPI</b><div class="pts">${pill(kpts,kpts?'+'+kpts:'+0')}</div>${sa.kpi?`<div class="you">“${esc(sa.kpi)}”</div>`:''}<div class="key">${esc(c.kpi.filter(k=>k[2]).map(k=>k[0]).join(' · '))}</div></div>`;
+  $('sFbMsg').textContent='';$('sRateUp').disabled=$('sRateDown').disabled=false;
+  if(sb&&total>0)sb.from('scores').insert({name:nick(),score:total,mode:'star'}).then(()=>{},()=>{});
+}
+$('goStar').addEventListener('click',startStar);
+$('sDone').addEventListener('click',starKpi);
+$('kForm').addEventListener('submit',e=>{e.preventDefault();starScore()});
+$('sAgain').addEventListener('click',startStar);
+$('sHome').addEventListener('click',goHome);
+const sRate=up=>{$('sRateUp').disabled=$('sRateDown').disabled=true;$('sFbMsg').textContent='Thanks!';if(sb&&sa)sb.from('ratings').insert({prompt:sa.c.id,up}).then(()=>{},()=>{})};
+$('sRateUp').addEventListener('click',()=>sRate(true));$('sRateDown').addEventListener('click',()=>sRate(false));
+
 // ---------- suggestions ----------
 $('sugSend').addEventListener('click',async()=>{
   const body=$('sugText').value.trim();if(!body){$('sugMsg').textContent='Write a question first.';return}
@@ -320,7 +372,7 @@ $('sugSend').addEventListener('click',async()=>{
 // ---------- leaderboard ----------
 let lbMode='dive';
 async function loadLb(){
-  $('lbDive').setAttribute('aria-pressed',lbMode==='dive');$('lbRapid').setAttribute('aria-pressed',lbMode==='rapid');
+  $('lbDive').setAttribute('aria-pressed',lbMode==='dive');$('lbRapid').setAttribute('aria-pressed',lbMode==='rapid');$('lbStar').setAttribute('aria-pressed',lbMode==='star');
   if(!sb){$('lbNote').textContent='The leaderboard couldn’t connect. Solo play still works.';return}
   let {data,error}=await sb.from('scores').select('name,score,created_at').eq('mode',lbMode).order('score',{ascending:false}).limit(300);
   if(error){$('lbNote').textContent='Couldn’t load scores right now.';return}
@@ -328,7 +380,7 @@ async function loadLb(){
   $('lbNote').textContent=data.length?'':'No scores yet.';
   $('lb').innerHTML=data.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.name)}</td><td>${lbMode==='dive'?(Number(r.score)*10).toLocaleString()+' m':Number(r.score)+' pts'}</td><td class="muted small">${new Date(r.created_at).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</td></tr>`).join('');
 }
-$('lbDive').addEventListener('click',()=>{lbMode='dive';loadLb()});$('lbRapid').addEventListener('click',()=>{lbMode='rapid';loadLb()});
+$('lbDive').addEventListener('click',()=>{lbMode='dive';loadLb()});$('lbRapid').addEventListener('click',()=>{lbMode='rapid';loadLb()});$('lbStar').addEventListener('click',()=>{lbMode='star';loadLb()});
 
 // ---------- party ----------
 let party=null,pState=null,pPlayers=[],pAnswers=[],poll=null,chan=null,lastKey='';
@@ -421,7 +473,7 @@ async function loadFeedback(){
   show('feedback');$('fbDump').textContent='Loading…';
   if(!sb){$('fbDump').textContent='Couldn’t reach the server.';return}
   const [f,s,r]=await Promise.all([sb.from('flags').select('prompt,answer,created_at').order('created_at',{ascending:false}).limit(300),sb.from('suggestions').select('name,body,created_at').order('created_at',{ascending:false}).limit(200),sb.from('ratings').select('prompt,up').limit(5000)]);
-  const q=id=>{const p=P.find(x=>x.id===id);return p?p.q:id};
+  const q=id=>{const p=P.find(x=>x.id===id)||(window.LPO_STAR_CASES||[]).find(x=>x.id===id);return p?p.q:id};
   const agg={};(r.data||[]).forEach(x=>{agg[x.prompt]=agg[x.prompt]||{up:0,down:0};x.up?agg[x.prompt].up++:agg[x.prompt].down++});
   const lines=['ANSWERS FLAGGED AS "SHOULD COUNT"',...(f.data||[]).map(x=>`- [${x.prompt}] ${q(x.prompt)} → "${x.answer}"`),'','PROMPT RATINGS (good / needs work)',...Object.entries(agg).sort((a,b)=>b[1].down-a[1].down).map(([id,v])=>`- [${id}] ${v.up} / ${v.down}  ${q(id)}`),'','SUGGESTED QUESTIONS',...(s.data||[]).map(x=>`- ${x.name||'Someone'}: ${x.body}`)];
   $('fbDump').textContent=lines.join('\n');

@@ -92,6 +92,7 @@ th{font-size:13px;color:var(--mute)}
     <div class="modes">
       <button class="mode" id="goDive"><div><b>Rarity dive</b><span>7 prompts · rarer answers score more</span></div><em>7</em></button>
       <button class="mode" id="goRapid"><div><b>Rapid fire</b><span>60 seconds · name as many as you can</span></div><em>60s</em></button>
+      <button class="mode" id="goStar"><div><b>Star analysis</b><span>3 minutes · one situation, every Star point</span></div><em>3:00</em></button>
       <button class="mode" id="goParty"><div><b>Party</b><span>Play live with a room code</span></div><em>4+</em></button>
     </div>
     <label>Topics</label>
@@ -100,7 +101,7 @@ th{font-size:13px;color:var(--mute)}
 
   <div class="card" style="margin-top:16px">
     <h2 style="font-size:28px">Deepest dives</h2>
-    <div class="tabs"><button id="lbDive" aria-pressed="true">Rarity dive</button><button id="lbRapid" aria-pressed="false">Rapid fire</button></div>
+    <div class="tabs"><button id="lbDive" aria-pressed="true">Rarity dive</button><button id="lbRapid" aria-pressed="false">Rapid fire</button><button id="lbStar" aria-pressed="false">Star analysis</button></div>
     <p class="small muted" id="lbNote">Loading…</p>
     <table><thead><tr><th>#</th><th>Name</th><th>Score</th><th>When</th></tr></thead><tbody id="lb"></tbody></table>
   </div>
@@ -156,6 +157,39 @@ th{font-size:13px;color:var(--mute)}
   <div id="rDym" class="dym hide"><span id="rDymTxt"></span><div class="row" style="margin-top:8px"><button id="rDymYes">Yes</button><button class="ghost" id="rDymNo">No</button></div></div>
   <div class="got" id="rGot"></div>
   <div class="row" style="justify-content:space-between;margin-top:12px"><span class="small muted" id="rClock">60</span><span class="small muted" id="rMsg"></span><button class="ghost" id="rSkip" style="min-height:40px;padding:6px 16px">Skip this question</button></div>
+</section>
+
+<style>
+.sgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:620px){.sgrid{grid-template-columns:minmax(0,1fr)}}
+.sgrid label{font-size:15px;margin-bottom:4px;color:var(--foam)}
+.sgrid textarea{min-height:84px;resize:vertical;font-size:16px}
+.stext{font:700 clamp(19px,2.6vw,23px)/1.35 Nunito,sans-serif;margin:14px 0 18px}
+#sClock,#kClock{font:800 30px/1 "Baloo 2",sans-serif;color:var(--foam)}
+.srow{padding:12px 14px;border-radius:14px;background:rgba(0,10,16,.45);display:grid;gap:4px}
+.srow .pts{display:flex;flex-wrap:wrap;gap:6px}
+.srow .you{color:var(--ink);font-size:15px}
+.srow .key{color:var(--mute);font-size:14px}
+.pill.off{background:rgba(255,255,255,.06);color:#6f8f97}
+</style>
+<!-- STAR ANALYSIS -->
+<section id="star" class="card hide">
+  <div class="qtop"><div><span class="pill">Star analysis</span><p class="small muted" id="sTitle" style="margin:6px 0 0"></p></div><div id="sClock">3:00</div></div>
+  <p class="stext" id="sText"></p>
+  <div class="sgrid" id="sGrid"></div>
+  <div class="row" style="justify-content:flex-end;margin-top:14px"><button id="sDone">Done</button></div>
+</section>
+<section id="starKpi" class="card hide">
+  <div class="qtop"><div><span class="pill">Bonus</span></div><div id="kClock">30</div></div>
+  <p class="qtext">Name one KPI that would show your fix is working.</p>
+  <p class="small muted" style="margin:-8px 0 14px">Answer: something you could measure</p>
+  <form id="kForm" class="ansrow" autocomplete="off"><input id="kAns" maxlength="80" aria-label="Your KPI"><button type="submit">Done</button></form>
+</section>
+<section id="starRev" class="card hide">
+  <div class="verdict"><div id="srPts"></div><h2 id="srTier"></h2></div>
+  <div class="alist" id="srRows"></div>
+  <div class="fb"><span class="small muted">This situation:</span><button class="soft" id="sRateUp">Good one</button><button class="soft" id="sRateDown">Needs work</button><span class="small muted" id="sFbMsg"></span></div>
+  <div class="row" style="margin-top:16px;justify-content:center"><button class="ghost" id="sHome">Back to the surface</button><button id="sAgain">Another situation</button></div>
 </section>
 
 <style>
@@ -241,6 +275,7 @@ th{font-size:13px;color:var(--mute)}
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script src="prompts.js"></script>
+<script src="star-cases.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
