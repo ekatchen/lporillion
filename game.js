@@ -130,7 +130,7 @@ function pick(n,kinds){
 }
 const markSeen=id=>{const s=store.get('seen',{});s[id]=(s[id]||0)+1;store.set('seen',s)};
 
-function show(id){['home','play','rapid','reveal','summary','party','feedback','star','starKpi','starRev'].forEach(s=>$(s).classList.toggle('hide',s!==id));window.scrollTo({top:0,behavior:'smooth'})}
+function show(id){['home','play','rapid','reveal','summary','party','feedback','star','starKpi','starRev'].forEach(s=>$(s).classList.toggle('hide',s!==id));$('quit').classList.toggle('hide',id==='home');window.scrollTo({top:0,behavior:'smooth'})}
 
 // ---------- rarity dive ----------
 let dive=null,tick=null,pending=null;
@@ -482,6 +482,14 @@ $('fbCopy').addEventListener('click',async()=>{try{await navigator.clipboard.wri
 $('fbHome').addEventListener('click',()=>{history.replaceState(null,'',location.pathname);goHome()});
 function route(){if(location.hash==='#feedback')loadFeedback()}
 window.addEventListener('hashchange',route);
+
+// Home button: stop every timer, leave a party room if in one
+$('quit').addEventListener('click',()=>{
+  clearInterval(tick);clearInterval(rTick);clearInterval(sTick);
+  if(dive){dive.rapidNext=false}
+  if(location.hash==='#feedback')history.replaceState(null,'',location.pathname);
+  if(party)leaveRoom();else{dive=null;rap=null;sa=null;goHome()}
+});
 
 loadLb();route();
 }

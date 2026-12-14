@@ -80,6 +80,10 @@ th{font-size:13px;color:var(--mute)}
 .tabs button[aria-pressed=false]{background:transparent;color:var(--ink);border:2px solid var(--line)}
 </style>
 <main>
+<style>
+#quit{position:fixed;top:14px;left:max(14px,2vw);z-index:5;min-height:42px;padding:6px 16px;background:rgba(2,22,32,.75);color:var(--ink);border:2px solid var(--line)}
+</style>
+<button id="quit" class="hide">← Home</button>
 <header>
   <h1>One in an LPOrillion</h1>
 </header>
@@ -274,8 +278,8 @@ th{font-size:13px;color:var(--mute)}
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
-<script src="prompts.js"></script>
-<script src="star-cases.js"></script>
-<script src="game.js"></script>
+<script src="prompts.js?v=202612140241"></script>
+<script src="star-cases.js?v=202612140241"></script>
+<script src="game.js?v=202612140241"></script>
 </body>
 </html>
